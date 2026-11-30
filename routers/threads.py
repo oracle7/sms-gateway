@@ -6,7 +6,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session, joinedload
 
 from database import get_db, utc_now
-from models import Contact, Message, Thread
+from models import Contact, Message, Thread, ThreadRead
 from schemas import (
     AttachmentResponse,
     MessagePageResponse,
@@ -18,6 +18,7 @@ from services.auth import AuthContext, extract_client_ip, require_auth, require_
 from services.broadcaster import broadcaster
 from services.phone import normalize_contact_phone
 from services.threads import (
+    compute_user_unread_map,
     get_or_create_thread,
     list_threads,
     recompute_thread_summary,
@@ -61,23 +62,56 @@ def serialize_message(msg: Message) -> MessageResponse:
     )
 
 
+def _upsert_thread_read(
+    db: Session,
+    *,
+    contact_phone: str,
+    user_id: int,
+    last_read_at: Optional[datetime],
+    force_unread: bool,
+) -> ThreadRead:
+    tr = (
+        db.query(ThreadRead)
+        .filter(ThreadRead.contact_phone == contact_phone, ThreadRead.user_id == user_id)
+        .first()
+    )
+    now = utc_now()
+    if tr:
+        tr.last_read_at = last_read_at
+        tr.force_unread = force_unread
+        tr.updated_at = now
+    else:
+        tr = ThreadRead(
+            contact_phone=contact_phone,
+            user_id=user_id,
+            last_read_at=last_read_at,
+            force_unread=force_unread,
+            updated_at=now,
+        )
+        db.add(tr)
+    db.flush()
+    return tr
+
+
 @router.get("", response_model=ThreadListResponse)
 @router.get("/", response_model=ThreadListResponse)
 def get_threads(
-    status_filter: Literal["active", "archived"] = Query("active", alias="status"),
+    status_filter: Literal["active", "unread", "archived"] = Query("active", alias="status"),
     q: Optional[str] = Query(None, max_length=100),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(require_auth),
     db: Session = Depends(get_db),
 ):
-    items, total, total_unread_active = list_threads(
-        db, status=status_filter, q=q, limit=limit, offset=offset
+    items, total, total_unread_active, unread_threads_count, oldest_unread_phone = list_threads(
+        db, user_id=auth.user.id, status=status_filter, q=q, limit=limit, offset=offset
     )
     return ThreadListResponse(
         items=items,
         total=total,
         total_unread_active=total_unread_active,
+        unread_threads_count=unread_threads_count,
+        oldest_unread_phone=oldest_unread_phone,
         limit=limit,
         offset=offset,
         has_more=(offset + len(items)) < total,
@@ -142,8 +176,9 @@ def get_thread_messages(
     next_before_ts = page_rows[0].timestamp if (has_more and page_rows) else None
     next_before_id = page_rows[0].id if (has_more and page_rows) else None
 
+    counts, _ = compute_user_unread_map(db, auth.user.id)
     return MessagePageResponse(
-        thread=thread_to_schema(thread, contact),
+        thread=thread_to_schema(thread, contact, unread_override=counts.get(canonical, 0)),
         items=[serialize_message(m) for m in page_rows],
         has_more=has_more,
         next_before_ts=next_before_ts,
@@ -158,21 +193,75 @@ async def mark_thread_read(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db),
 ):
+    """
+    Model A asymmetric read handling:
+    - Staff owns the clinic queue: reading marks inbound messages read for everyone.
+    - Admin silences unread state for that admin user only, leaving Lori's alert active.
+    """
     canonical = normalize_contact_phone(phone)
     now = utc_now()
-    updated = (
-        db.query(Message)
-        .filter(
-            Message.contact_phone == canonical,
-            Message.direction == "inbound",
-            Message.deleted_at.is_(None),
-            Message.read_at.is_(None),
-        )
-        .update({"read_at": now, "read_by_user_id": auth.user.id}, synchronize_session=False)
-    )
-    thread = recompute_thread_summary(db, canonical)
+    get_or_create_thread(db, canonical)
 
-    if updated > 0:
+    if auth.user.role == "staff":
+        existing_tr = (
+            db.query(ThreadRead)
+            .filter(ThreadRead.contact_phone == canonical, ThreadRead.user_id == auth.user.id)
+            .first()
+        )
+        was_forced = bool(existing_tr and existing_tr.force_unread)
+
+        updated = (
+            db.query(Message)
+            .filter(
+                Message.contact_phone == canonical,
+                Message.direction == "inbound",
+                Message.deleted_at.is_(None),
+                Message.read_at.is_(None),
+            )
+            .update({"read_at": now, "read_by_user_id": auth.user.id}, synchronize_session=False)
+        )
+        db.query(ThreadRead).filter(ThreadRead.contact_phone == canonical).update(
+            {"force_unread": False, "updated_at": now}, synchronize_session=False
+        )
+        _upsert_thread_read(
+            db, contact_phone=canonical, user_id=auth.user.id, last_read_at=now, force_unread=False
+        )
+        thread = recompute_thread_summary(db, canonical)
+
+        if updated > 0 or was_forced:
+            record_audit(
+                db,
+                action="thread.marked_read",
+                resource_type="thread",
+                resource_id=canonical,
+                actor_user=auth.user,
+                ip_address=extract_client_ip(request),
+                user_agent=request.headers.get("user-agent"),
+                metadata={"marked_count": updated, "scope": "clinic"},
+                commit=False,
+            )
+        db.commit()
+
+        if updated > 0 or was_forced:
+            await broadcaster.publish(
+                "thread_read",
+                {
+                    "contact_phone": canonical,
+                    "scope": "clinic",
+                    "actor_role": "staff",
+                    "actor_user_id": auth.user.id,
+                    "unread_count": thread.unread_count,
+                },
+            )
+        return {"status": "success", "marked_count": updated, "unread_count": thread.unread_count}
+
+    # Admin branch: mark read for this admin user only
+    counts, _ = compute_user_unread_map(db, auth.user.id)
+    had_unread = counts.get(canonical, 0) > 0
+    _upsert_thread_read(
+        db, contact_phone=canonical, user_id=auth.user.id, last_read_at=now, force_unread=False
+    )
+    if had_unread:
         record_audit(
             db,
             action="thread.marked_read",
@@ -181,17 +270,90 @@ async def mark_thread_read(
             actor_user=auth.user,
             ip_address=extract_client_ip(request),
             user_agent=request.headers.get("user-agent"),
-            metadata={"marked_count": updated},
+            metadata={"scope": "user"},
             commit=False,
         )
     db.commit()
 
-    if updated > 0:
+    if had_unread:
         await broadcaster.publish(
             "thread_read",
-            {"contact_phone": canonical, "unread_count": thread.unread_count},
+            {
+                "contact_phone": canonical,
+                "scope": "user",
+                "actor_role": "admin",
+                "actor_user_id": auth.user.id,
+            },
         )
-    return {"status": "success", "marked_count": updated, "unread_count": thread.unread_count}
+    return {"status": "success", "marked_count": 0, "unread_count": 0}
+
+
+@router.post("/{phone}/mark-unread")
+async def mark_thread_unread(
+    phone: str,
+    request: Request,
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    canonical = normalize_contact_phone(phone)
+    get_or_create_thread(db, canonical)
+
+    if auth.user.role == "staff":
+        latest_inbound = (
+            db.query(Message)
+            .filter(
+                Message.contact_phone == canonical,
+                Message.direction == "inbound",
+                Message.deleted_at.is_(None),
+            )
+            .order_by(Message.timestamp.desc(), Message.id.desc())
+            .first()
+        )
+        if latest_inbound:
+            latest_inbound.read_at = None
+            latest_inbound.read_by_user_id = None
+        _upsert_thread_read(
+            db, contact_phone=canonical, user_id=auth.user.id, last_read_at=None, force_unread=True
+        )
+        recompute_thread_summary(db, canonical)
+        record_audit(
+            db,
+            action="thread.marked_unread",
+            resource_type="thread",
+            resource_id=canonical,
+            actor_user=auth.user,
+            ip_address=extract_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+            metadata={"scope": "clinic"},
+            commit=False,
+        )
+        db.commit()
+        await broadcaster.publish(
+            "thread_updated",
+            {"contact_phone": canonical, "scope": "clinic", "actor_user_id": auth.user.id},
+        )
+        return {"status": "unread", "contact_phone": canonical}
+
+    _upsert_thread_read(
+        db, contact_phone=canonical, user_id=auth.user.id, last_read_at=None, force_unread=True
+    )
+    record_audit(
+        db,
+        action="thread.marked_unread",
+        resource_type="thread",
+        resource_id=canonical,
+        actor_user=auth.user,
+        ip_address=extract_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        metadata={"scope": "user"},
+        commit=False,
+    )
+    db.commit()
+    await broadcaster.publish(
+        "thread_updated",
+        {"contact_phone": canonical, "scope": "user", "actor_user_id": auth.user.id},
+    )
+    return {"status": "unread", "contact_phone": canonical}
 
 
 @router.post("/{phone}/archive")

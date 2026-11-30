@@ -1,7 +1,7 @@
 /**
  * notifications.js
- * Visual tab title alerts, optional airport_ding.mp3 chime, and strictly PHI-free
- * Firefox desktop notifications.
+ * Visual tab title alerts, sliding red unread alert banner, pulsing window edges,
+ * optional airport_ding.mp3 chime, and strictly PHI-free Firefox desktop notifications.
  */
 (function () {
     const SOUND_KEY = 'clinic_sound_enabled';
@@ -12,6 +12,7 @@
     let notifyEnabled = localStorage.getItem(NOTIFY_KEY) === 'true';
     let flashInterval = null;
     let currentUnreadCount = 0;
+    let oldestUnreadPhone = null;
 
     const chimeAudio = new Audio('/static/airport_ding.mp3');
     chimeAudio.preload = 'auto';
@@ -31,13 +32,41 @@
         }
     }
 
-    function setUnreadCount(count) {
-        currentUnreadCount = Math.max(0, Number(count) || 0);
+    function updateUnreadBanner(totalUnread, unreadThreads) {
+        const banner = document.getElementById('unread-alert-banner');
+        const bannerText = document.getElementById('unread-alert-text');
+        if (!banner || !bannerText) return;
+
+        if (totalUnread > 0) {
+            const msgLabel = totalUnread === 1 ? '1 unread message' : `${totalUnread} unread messages`;
+            const convLabel = unreadThreads === 1 ? '1 conversation' : `${unreadThreads} conversations`;
+            bannerText.textContent = `🔴 ${msgLabel} (${convLabel}) — Click to open oldest unread`;
+            banner.classList.add('visible');
+        } else {
+            banner.classList.remove('visible');
+        }
+    }
+
+    function setUnreadState(state) {
+        if (typeof state === 'number') {
+            currentUnreadCount = Math.max(0, state || 0);
+            updateUnreadBanner(currentUnreadCount, currentUnreadCount > 0 ? 1 : 0);
+        } else if (state && typeof state === 'object') {
+            currentUnreadCount = Math.max(0, Number(state.totalUnread) || 0);
+            const unreadThreads = Math.max(0, Number(state.unreadThreads) || 0);
+            oldestUnreadPhone = state.oldestUnreadPhone || null;
+            updateUnreadBanner(currentUnreadCount, unreadThreads);
+        }
+
         if (currentUnreadCount === 0) {
             stopVisualAlert();
         } else {
             startVisualAlert();
         }
+    }
+
+    function setUnreadCount(count) {
+        setUnreadState({ totalUnread: count, unreadThreads: count > 0 ? 1 : 0, oldestUnreadPhone });
     }
 
     function startVisualAlert() {
@@ -91,6 +120,17 @@
     document.addEventListener('DOMContentLoaded', () => {
         updateToggleButtons();
 
+        const banner = document.getElementById('unread-alert-banner');
+        if (banner) {
+            banner.addEventListener('click', () => {
+                if (oldestUnreadPhone) {
+                    window.dispatchEvent(new CustomEvent('app:open_oldest_unread', {
+                        detail: { phone: oldestUnreadPhone },
+                    }));
+                }
+            });
+        }
+
         const soundBtn = document.getElementById('sound-toggle-btn');
         if (soundBtn) {
             soundBtn.addEventListener('click', () => {
@@ -119,6 +159,7 @@
     });
 
     window.ClinicNotify = {
+        setUnreadState,
         setUnreadCount,
         notifyNewInboundMessage,
         stopVisualAlert,

@@ -107,6 +107,22 @@ class Thread(Base):
     )
 
 
+class ThreadRead(Base):
+    __tablename__ = "thread_reads"
+
+    contact_phone: Mapped[str] = mapped_column(
+        String(32), ForeignKey("threads.contact_phone", ondelete="RESTRICT"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), primary_key=True
+    )
+    last_read_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    force_unread: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+
 class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (

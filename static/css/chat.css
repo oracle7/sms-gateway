@@ -42,7 +42,7 @@
 
 .sidebar-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 6px;
 }
 
@@ -254,10 +254,47 @@
     padding-bottom: 8px;
 }
 
+@keyframes threadGlow {
+    0% { background-color: #fef08a; }
+    100% { background-color: transparent; }
+}
+
+.thread-item.thread-flash {
+    animation: threadGlow 1.4s ease-out;
+}
+
 /* Message Bubbles */
 @keyframes fadeInBubble {
-    from { opacity: 0; transform: translateY(6px); }
+    from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeOutItem {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(0.97); }
+}
+
+.msg-bubble.fade-out {
+    animation: fadeOutItem 0.16s ease-in forwards;
+}
+
+@keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+.skeleton-bubble {
+    height: 54px;
+    width: 58%;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.2s infinite;
+}
+
+.skeleton-bubble.right {
+    align-self: flex-end;
+    width: 46%;
 }
 
 .msg-bubble {

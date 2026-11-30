@@ -6,6 +6,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const { apiFetch } = window.ClinicApi;
     const isAdmin = (document.body.dataset.userRole || '') === 'admin';
+    const currentUserId = document.body.dataset.userId || '';
 
     function normalizePhone(phone, defaultCountryCode = '1') {
         if (!phone) return '';
@@ -45,6 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const threadListEl = document.getElementById('thread-list');
     const threadSearchEl = document.getElementById('thread-search');
     const tabInboxBtn = document.getElementById('tab-inbox');
+    const tabUnreadBtn = document.getElementById('tab-unread');
+    const unreadTabCountEl = document.getElementById('unread-tab-count');
     const tabArchivedBtn = document.getElementById('tab-archived');
     const threadsLoadMoreWrap = document.getElementById('threads-load-more-wrap');
     const threadsLoadMoreBtn = document.getElementById('threads-load-more-btn');
@@ -52,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const chatHeaderEl = document.getElementById('chat-header');
     const chatContactNameEl = document.getElementById('chat-contact-name');
     const chatContactPhoneEl = document.getElementById('chat-contact-phone');
+    const markUnreadBtn = document.getElementById('mark-unread-btn');
     const archiveThreadBtn = document.getElementById('archive-thread-btn');
     const showHiddenToggle = document.getElementById('show-hidden-toggle');
     const chatAreaEl = document.getElementById('chat-area');
@@ -75,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let threadSearchQuery = '';
     let threadsLimit = 50;
     let threadsCache = [];
+    let highlightPhoneOnce = null;
     let hasMoreMessages = false;
     let oldestBeforeTs = null;
     let oldestBeforeId = null;
@@ -140,7 +145,15 @@ document.addEventListener('DOMContentLoaded', () => {
             threadsCache = data.items || [];
 
             if (window.ClinicNotify) {
-                window.ClinicNotify.setUnreadCount(data.total_unread_active || 0);
+                window.ClinicNotify.setUnreadState({
+                    totalUnread: data.total_unread_active || 0,
+                    unreadThreads: data.unread_threads_count || 0,
+                    oldestUnreadPhone: data.oldest_unread_phone || null,
+                });
+            }
+            if (unreadTabCountEl) {
+                const uCount = data.unread_threads_count || 0;
+                unreadTabCountEl.textContent = uCount > 0 ? `(${uCount})` : '';
             }
             if (threadsLoadMoreWrap) {
                 threadsLoadMoreWrap.classList.toggle('hidden', !data.has_more);
@@ -163,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
             empty.style.padding = '28px 16px';
             empty.textContent = threadStatusTab === 'archived'
                 ? 'No archived conversations.'
-                : 'No conversations found.';
+                : (threadStatusTab === 'unread' ? 'All caught up — no unread conversations.' : 'No conversations found.');
             threadListEl.appendChild(empty);
             return;
         }
@@ -176,6 +189,10 @@ document.addEventListener('DOMContentLoaded', () => {
             item.className = 'thread-item';
             if (isActive) item.classList.add('active');
             else if (isUnread) item.classList.add('unread');
+            if (highlightPhoneOnce && highlightPhoneOnce === t.contact_phone) {
+                item.classList.add('thread-flash');
+                highlightPhoneOnce = null;
+            }
 
             const topRow = document.createElement('div');
             topRow.className = 'thread-row-top';
@@ -357,7 +374,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!confirm('Hide this message from the conversation view? It remains preserved in the database.')) return;
                 const res = await apiFetch(`/api/messages/${encodeURIComponent(msg.id)}/hide`, { method: 'POST' });
                 if (res.ok) {
-                    bubble.remove();
+                    bubble.classList.add('fade-out');
+                    setTimeout(() => bubble.remove(), 160);
                     loadThreads({ background: true });
                 }
             });
@@ -387,7 +405,29 @@ document.addEventListener('DOMContentLoaded', () => {
         chatContactNameEl.textContent = threadMeta.contact_name || threadMeta.display_phone || threadMeta.contact_phone;
         chatContactPhoneEl.textContent = threadMeta.contact_name ? (threadMeta.display_phone || threadMeta.contact_phone) : '';
         activeThreadArchived = Boolean(threadMeta.archived_at);
-        if (archiveThreadBtn) {
+        if (markUnreadBtn) {
+        markUnreadBtn.addEventListener('click', async () => {
+            if (!activePhone) return;
+            const targetPhone = activePhone;
+            const res = await apiFetch(`/api/threads/${encodeURIComponent(targetPhone)}/mark-unread`, { method: 'POST' });
+            if (res.ok) {
+                userClosedThread = true;
+                activePhone = null;
+                unreadInActiveThread = false;
+                if (chatHeaderEl) chatHeaderEl.classList.add('hidden');
+                if (chatAreaEl) {
+                    chatAreaEl.textContent = '';
+                    const empty = document.createElement('div');
+                    empty.className = 'chat-empty-state';
+                    empty.textContent = 'Marked as unread. Select another conversation or click the red alert banner.';
+                    chatAreaEl.appendChild(empty);
+                }
+                await loadThreads();
+            }
+        });
+    }
+
+    if (archiveThreadBtn) {
             archiveThreadBtn.textContent = activeThreadArchived ? 'Unarchive' : 'Archive';
         }
     }
@@ -531,6 +571,14 @@ document.addEventListener('DOMContentLoaded', () => {
         unreadInActiveThread = false;
         showComposerError('');
         renderSidebar(threadsCache);
+        if (chatAreaEl) {
+            chatAreaEl.textContent = '';
+            for (let i = 0; i < 3; i += 1) {
+                const sk = document.createElement('div');
+                sk.className = 'skeleton-bubble' + (i % 2 === 1 ? ' right' : '');
+                chatAreaEl.appendChild(sk);
+            }
+        }
         await syncActiveThread({ forceRender: true, forceScroll: true, background: false });
         await markActiveThreadRead();
     }
@@ -541,6 +589,28 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         chatAreaEl.addEventListener('mouseenter', onInteract);
         chatAreaEl.addEventListener('mousemove', onInteract);
+    }
+
+    if (markUnreadBtn) {
+        markUnreadBtn.addEventListener('click', async () => {
+            if (!activePhone) return;
+            const targetPhone = activePhone;
+            const res = await apiFetch(`/api/threads/${encodeURIComponent(targetPhone)}/mark-unread`, { method: 'POST' });
+            if (res.ok) {
+                userClosedThread = true;
+                activePhone = null;
+                unreadInActiveThread = false;
+                if (chatHeaderEl) chatHeaderEl.classList.add('hidden');
+                if (chatAreaEl) {
+                    chatAreaEl.textContent = '';
+                    const empty = document.createElement('div');
+                    empty.className = 'chat-empty-state';
+                    empty.textContent = 'Marked as unread. Select another conversation or click the red alert banner.';
+                    chatAreaEl.appendChild(empty);
+                }
+                await loadThreads();
+            }
+        });
     }
 
     if (archiveThreadBtn) {
@@ -562,21 +632,19 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (tabInboxBtn && tabArchivedBtn) {
-        tabInboxBtn.addEventListener('click', () => {
-            threadStatusTab = 'active';
-            threadsLimit = 50;
-            tabInboxBtn.classList.add('active');
-            tabArchivedBtn.classList.remove('active');
-            loadThreads();
-        });
-        tabArchivedBtn.addEventListener('click', () => {
-            threadStatusTab = 'archived';
-            threadsLimit = 50;
-            tabArchivedBtn.classList.add('active');
-            tabInboxBtn.classList.remove('active');
-            loadThreads();
-        });
+    function setSidebarTab(tab) {
+        threadStatusTab = tab;
+        threadsLimit = 50;
+        if (tabInboxBtn) tabInboxBtn.classList.toggle('active', tab === 'active');
+        if (tabUnreadBtn) tabUnreadBtn.classList.toggle('active', tab === 'unread');
+        if (tabArchivedBtn) tabArchivedBtn.classList.toggle('active', tab === 'archived');
+        loadThreads();
+    }
+
+    if (tabInboxBtn && tabUnreadBtn && tabArchivedBtn) {
+        tabInboxBtn.addEventListener('click', () => setSidebarTab('active'));
+        tabUnreadBtn.addEventListener('click', () => setSidebarTab('unread'));
+        tabArchivedBtn.addEventListener('click', () => setSidebarTab('archived'));
     }
 
     if (threadSearchEl) {
@@ -626,6 +694,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!body) return;
 
             sendBtn.disabled = true;
+            sendBtn.classList.add('btn-sending');
             sendBtn.textContent = 'Sending...';
             try {
                 const res = await apiFetch('/api/messages/', {
@@ -653,6 +722,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 showComposerError('Network error sending message. Your text was kept.');
             } finally {
                 sendBtn.disabled = false;
+                sendBtn.classList.remove('btn-sending');
                 sendBtn.textContent = 'Send';
             }
         });
@@ -757,6 +827,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.ClinicNotify.notifyNewInboundMessage();
             }
         }
+        if (isInbound) {
+            highlightPhoneOnce = msg.contact_phone;
+        }
         loadThreads({ background: true });
     });
 
@@ -785,10 +858,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.addEventListener('sse:thread_read', (e) => {
         const data = e.detail || {};
+        if (data.scope === 'user' && String(data.actor_user_id || '') !== currentUserId) {
+            return;
+        }
         if (data.contact_phone === activePhone) {
             unreadInActiveThread = false;
         }
         loadThreads({ background: true });
+    });
+
+    window.addEventListener('app:open_oldest_unread', (e) => {
+        const phone = e.detail && e.detail.phone;
+        if (phone) {
+            openThread(phone);
+        }
     });
 
     window.addEventListener('sse:thread_updated', () => {

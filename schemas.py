@@ -136,6 +136,8 @@ class ThreadListResponse(BaseModel):
     items: List[ThreadResponse]
     total: int
     total_unread_active: int
+    unread_threads_count: int = 0
+    oldest_unread_phone: Optional[str] = None
     limit: int
     offset: int
     has_more: bool
