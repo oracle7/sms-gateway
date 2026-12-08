@@ -28,4 +28,11 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
+## Updating an Existing Server
+
+```bash
+chmod +x gw-update.sh
+sudo ./gw-update.sh
+```
+
 For production deployment with Nginx HTTPS, systemd, Pixel 6 HMAC signing, and `sms_gateway_1937.db` migration, see [docs/deployment-nginx.md](docs/deployment-nginx.md).

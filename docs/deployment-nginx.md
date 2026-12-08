@@ -133,3 +133,14 @@ O script de migração **não altera** o banco antigo (`sms_gateway_1937.db`). E
   python3 scripts/manage_webhooks.py list --pixel 192.168.1.50
   python3 scripts/manage_webhooks.py clear --pixel 192.168.1.50
   ```
+
+---
+
+## 6. Atualização Rápida do Servidor (`gw-update.sh`)
+
+Para atualizar o servidor com segurança (para o serviço, puxa `origin/v3`, atualiza dependências, faz merge interativo de novas variáveis do `.env.example` para o `.env` mantendo as permissões do dono da pasta e sobe o serviço novamente):
+
+```bash
+chmod +x gw-update.sh
+sudo ./gw-update.sh
+```
