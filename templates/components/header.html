@@ -1,6 +1,9 @@
 ﻿<header class="top-header">
     <div class="header-left">
         <a href="/" class="brand-link">Messaging Center</a>
+        {% if is_dev_mode %}
+        <span class="dev-badge" title="Development / Test Mode active">TEST MODE</span>
+        {% endif %}
         <nav class="main-nav" aria-label="Main navigation">
             <a href="/" class="nav-link {% if active_page == 'messages' %}active{% endif %}">Messages</a>
             <a href="/contacts" class="nav-link {% if active_page == 'contacts' %}active{% endif %}">Contacts</a>
@@ -20,7 +23,7 @@
 
         <div class="device-badge" title="Pixel 6 Android Gateway Status">
             <span id="device-health-led" class="health-led" title="Waiting for ping..."></span>
-            <span>Pixel 6</span>
+            <span>{% if is_dev_mode %}Pixel 6 (Simulated){% else %}Pixel 6{% endif %}</span>
             <span class="divider-pipe">|</span>
             <span id="battery-charging" class="charging-bolt hidden" title="Charging">⚡</span>
             <span id="battery-level" class="battery-text">--%</span>

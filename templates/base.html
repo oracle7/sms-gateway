@@ -3,14 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Messaging Center{% endblock %}</title>
+    <title>{% if is_dev_mode %}DEV — {% endif %}{% block title %}Messaging Center{% endblock %}</title>
     <link rel="stylesheet" href="/static/css/tokens.css?v={{ build_id }}">
     <link rel="stylesheet" href="/static/css/base.css?v={{ build_id }}">
     {% block styles %}{% endblock %}
 </head>
-<body class="{% block body_class %}app-shell{% endblock %}"
+<body class="{% block body_class %}app-shell{% endblock %}{% if is_dev_mode %} is-dev-mode{% endif %}"
       data-build-id="{{ build_id }}"
       data-app-version="{{ app_version }}"
+      data-dev-mode="{{ 'true' if is_dev_mode else 'false' }}"
       data-system-phone="{{ sms_did | default('+19296141937') }}"
       data-user-id="{{ user.id if user else '' }}"
       data-user-role="{{ user.role if user else '' }}"
@@ -18,6 +19,12 @@
       data-csrf-token="{{ csrf_token | default('') }}"
       data-idle-timeout-sec="{{ idle_timeout_seconds | default(0) }}"
       data-session-expires-at="{{ session_expires_at | default('') }}">
+
+    {% if is_dev_mode %}
+    <div class="dev-mode-banner" role="status">
+        DEVELOPMENT / TEST MODE — Not connected to real SMS. Messages here are simulated and will NOT reach patients.
+    </div>
+    {% endif %}
 
     {% block content %}{% endblock %}
 

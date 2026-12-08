@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./data/sms_gateway_v3.db"
     MEDIA_DIR: str = "./data/media"
 
+    # Environment Mode & Public/Internal Server URL
+    APP_ENV_DEV: bool = False
+    SERVER_URL: str = ""
+    DEV_ECHO_DELAY_SECONDS: float = 5.0
+
     # Pixel 6 Android SMS Gateway
     SMS_API_URL: str = "http://127.0.0.1:8080"
     SMS_API_LOGIN: str = ""

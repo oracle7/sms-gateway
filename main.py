@@ -11,6 +11,7 @@ from database import SessionLocal, init_db
 from routers import admin, attachments, auth, contacts, events, health, messages, pages, threads, webhooks
 from services.auth import session_reaper_loop
 from services.broadcaster import broadcaster
+from services.gateway_client import ensure_gateway_webhooks_registered
 from services.media import ensure_media_dir
 from version import APP_VERSION
 
@@ -24,14 +25,29 @@ BASE_DIR = Path(__file__).resolve().parent
 async def lifespan(app: FastAPI):
     ensure_media_dir()
     init_db()
-    if not settings.WEBHOOK_VERIFY_SIGNATURE:
+    if settings.APP_ENV_DEV:
+        logger.warning(
+            "Running in DEVELOPMENT/TEST mode (APP_ENV_DEV=true): real Pixel 6 SMS/MMS gateway is disabled."
+        )
+    elif not settings.WEBHOOK_VERIFY_SIGNATURE:
         logger.warning(
             "WEBHOOK_VERIFY_SIGNATURE is false. Configure Signing Key in Pixel 6 app and enable it for full protection."
         )
+
     reaper_task = asyncio.create_task(session_reaper_loop(SessionLocal, broadcaster))
+    webhook_sync_task = None
+    if not settings.APP_ENV_DEV and settings.SERVER_URL.strip():
+        webhook_sync_task = asyncio.create_task(ensure_gateway_webhooks_registered())
+
     try:
         yield
     finally:
+        if webhook_sync_task is not None and not webhook_sync_task.done():
+            webhook_sync_task.cancel()
+            try:
+                await webhook_sync_task
+            except asyncio.CancelledError:
+                pass
         reaper_task.cancel()
         try:
             await reaper_task

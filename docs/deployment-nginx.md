@@ -121,3 +121,15 @@ O script de migração **não altera** o banco antigo (`sms_gateway_1937.db`). E
    WEBHOOK_SIGNING_KEY=<mesma_chave_do_pixel6>
    ```
 3. Reinicie o serviço (`sudo systemctl restart sms-gateway`).
+
+---
+
+## 5. Modo de Desenvolvimento (`APP_ENV_DEV`) e Limpeza de Webhooks no Pixel 6
+
+- **Ambiente de testes (`APP_ENV_DEV=true`):** exibe faixas de aviso, splash após o login e simula envio + resposta automática (`[Simulated Reply]`) após 5 segundos, sem tocar no Pixel 6 real.
+- **Ambiente de produção (`APP_ENV_DEV=false` + `SERVER_URL=https://...`):** remove todos os avisos de teste e registra automaticamente no Pixel 6 apenas os webhooks que estiverem faltando (sem duplicar os que já existem).
+- **Inspecionar ou limpar webhooks antigos manualmente no Pixel 6:**
+  ```bash
+  python3 scripts/manage_webhooks.py list --pixel 192.168.1.50
+  python3 scripts/manage_webhooks.py clear --pixel 192.168.1.50
+  ```

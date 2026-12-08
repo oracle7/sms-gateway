@@ -84,6 +84,18 @@
     });
 
     document.addEventListener('DOMContentLoaded', () => {
+        const devSplashModal = document.getElementById('dev-splash-modal');
+        const devSplashAckBtn = document.getElementById('dev-splash-ack-btn');
+        if (body.dataset.devMode === 'true' && devSplashModal && !sessionStorage.getItem('clinic_dev_splash_ack')) {
+            devSplashModal.classList.remove('hidden');
+        }
+        if (devSplashAckBtn && devSplashModal) {
+            devSplashAckBtn.addEventListener('click', () => {
+                sessionStorage.setItem('clinic_dev_splash_ack', '1');
+                devSplashModal.classList.add('hidden');
+            });
+        }
+
         const timeoutModal = document.getElementById('timeout-modal');
         const timeoutCountdown = document.getElementById('timeout-countdown');
         const stayBtn = document.getElementById('timeout-stay-btn');

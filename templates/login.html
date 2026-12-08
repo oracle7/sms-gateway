@@ -9,8 +9,17 @@
 
 {% block content %}
 <div class="login-card">
+    {% if is_dev_mode %}
+    <div class="dev-badge" style="margin-bottom: 12px;">DEVELOPMENT / TEST MODE</div>
+    {% endif %}
     <h1 class="login-title">Messaging Center</h1>
     <p class="login-subtitle">Clinic SMS &amp; MMS Portal — Sign in to continue</p>
+
+    {% if is_dev_mode %}
+    <div class="status-notice" role="status" style="background: #fffbeb; color: #92400e; border-color: #f59e0b;">
+        Test environment only. No real SMS or MMS messages are sent or received here.
+    </div>
+    {% endif %}
 
     {% if reason == 'timeout' %}
     <div class="status-notice" role="status">

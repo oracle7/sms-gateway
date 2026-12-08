@@ -6,7 +6,7 @@
 (function () {
     const SOUND_KEY = 'clinic_sound_enabled';
     const NOTIFY_KEY = 'clinic_desktop_notify_enabled';
-    const BASE_TITLE = 'Messaging Center';
+    const BASE_TITLE = document.body.dataset.devMode === 'true' ? 'DEV — Messaging Center' : 'Messaging Center';
 
     let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
     let notifyEnabled = localStorage.getItem(NOTIFY_KEY) === 'true';

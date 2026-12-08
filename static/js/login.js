@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }),
             });
             if (res.ok) {
+                sessionStorage.removeItem('clinic_dev_splash_ack');
                 window.location.replace('/');
                 return;
             }

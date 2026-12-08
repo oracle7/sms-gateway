@@ -1,3 +1,30 @@
+{% if is_dev_mode %}
+<!-- Development Mode Post-Login Splash Modal -->
+<div id="dev-splash-modal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="dev-splash-title">
+    <div class="modal-card" style="border-top: 6px solid #d97706;">
+        <div class="modal-header" style="background: #fffbeb;">
+            <h3 id="dev-splash-title" class="modal-title" style="color: #92400e;">Development / Test Version</h3>
+        </div>
+        <div class="modal-body">
+            <p style="margin-top: 0; font-weight: 600;">
+                This is a development and testing version of Messaging Center.
+            </p>
+            <p>
+                There is <strong>no real connection</strong> to the clinic phone or cellular network. Real patients will <strong>not</strong> receive messages sent here, and real patient replies will <strong>not</strong> arrive here.
+            </p>
+            <p style="margin-bottom: 0; color: var(--text-secondary);">
+                To help you test notifications and unread alerts, any SMS you send here will automatically trigger a simulated reply after 5 seconds.
+            </p>
+        </div>
+        <div class="modal-footer">
+            <button id="dev-splash-ack-btn" type="button" class="btn btn-primary" style="width: 100%; min-height: 46px;">
+                I Understand — Continue to Test Mode
+            </button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- New Chat Modal -->
 <div id="new-chat-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="new-chat-title">
     <div class="modal-card">

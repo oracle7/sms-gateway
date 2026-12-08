@@ -30,6 +30,16 @@ def liveness_probe():
 @router.get("/health/status")
 async def get_health_status(auth: AuthContext = Depends(require_auth_no_refresh)):
     """Authenticated endpoint returning live Pixel 6 gateway health or cached state."""
+    from config import settings
+    from database import utc_now
+
+    if settings.APP_ENV_DEV:
+        return {
+            "status": "pass",
+            "battery_level": 100,
+            "is_charging": True,
+            "last_updated_at": utc_now().isoformat(),
+        }
     live = await fetch_gateway_health()
     if live is not None:
         return live

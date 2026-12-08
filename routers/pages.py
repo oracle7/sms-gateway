@@ -23,6 +23,7 @@ def _base_context(auth: AuthContext) -> dict:
         "app_version": APP_VERSION,
         "idle_timeout_seconds": max(0, settings.SESSION_IDLE_TIMEOUT_MINUTES) * 60,
         "session_expires_at": exp_utc.isoformat() if exp_utc else "",
+        "is_dev_mode": settings.APP_ENV_DEV,
     }
 
 
@@ -39,6 +40,7 @@ def register_page_routes(app: FastAPI) -> None:
                 "reason": reason,
                 "app_version": APP_VERSION,
                 "build_id": BUILD_ID,
+                "is_dev_mode": settings.APP_ENV_DEV,
             },
         )
 
