@@ -9,14 +9,6 @@
     width: 100%;
 }
 
-.workspace.sidebar-collapsed {
-    grid-template-columns: 0 minmax(0, 1fr);
-}
-
-.workspace.sidebar-collapsed .sidebar {
-    display: none;
-}
-
 /* Sidebar */
 .sidebar {
     background: var(--bg-surface);
@@ -655,4 +647,13 @@
     .workspace {
         grid-template-columns: 175px minmax(0, 1fr);
     }
+}
+
+/* Keep collapsed state single-column at all viewport widths */
+.workspace.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace.sidebar-collapsed .sidebar {
+    display: none;
 }

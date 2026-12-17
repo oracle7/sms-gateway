@@ -92,6 +92,8 @@ document.addEventListener('DOMContentLoaded', () => {
             workspaceEl.classList.toggle('sidebar-collapsed', isSidebarCollapsed);
         }
         if (sidebarToggleBtn) {
+            sidebarToggleBtn.classList.toggle('btn-primary', isSidebarCollapsed);
+            sidebarToggleBtn.classList.toggle('btn-secondary', !isSidebarCollapsed);
             if (isSidebarCollapsed) {
                 sidebarToggleBtn.textContent = latestUnreadThreadsCount > 0
                     ? `☰ Conversations (${latestUnreadThreadsCount})`
@@ -463,31 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
         chatContactNameEl.textContent = threadMeta.contact_name || threadMeta.display_phone || threadMeta.contact_phone;
         chatContactPhoneEl.textContent = threadMeta.contact_name ? (threadMeta.display_phone || threadMeta.contact_phone) : '';
         activeThreadArchived = Boolean(threadMeta.archived_at);
-        if (markUnreadBtn) {
-        markUnreadBtn.addEventListener('click', async () => {
-            if (!activePhone) return;
-            const targetPhone = activePhone;
-            const res = await apiFetch(`/api/threads/${encodeURIComponent(targetPhone)}/mark-unread`, { method: 'POST' });
-            if (res.ok) {
-                userClosedThread = true;
-                activePhone = null;
-                unreadInActiveThread = false;
-                if (chatHeaderActionsEl) chatHeaderActionsEl.classList.add('hidden');
-                if (chatContactNameEl) chatContactNameEl.textContent = 'Select a conversation';
-                if (chatContactPhoneEl) chatContactPhoneEl.textContent = '';
-                if (chatAreaEl) {
-                    chatAreaEl.textContent = '';
-                    const empty = document.createElement('div');
-                    empty.className = 'chat-empty-state';
-                    empty.textContent = 'Marked as unread. Select another conversation or click the red alert banner.';
-                    chatAreaEl.appendChild(empty);
-                }
-                await loadThreads();
-            }
-        });
-    }
-
-    if (archiveThreadBtn) {
+        if (archiveThreadBtn) {
             archiveThreadBtn.textContent = activeThreadArchived ? 'Unarchive' : 'Archive';
         }
     }

@@ -1,5 +1,6 @@
 import asyncio
 import time
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import httpx
@@ -149,3 +150,19 @@ def test_manage_webhooks_cli_list_and_clear():
         assert result["deleted"] == ["wh-1", "wh-2"]
         assert result["failed"] == []
         assert deleted_ids == ["wh-1", "wh-2"]
+
+
+def test_collapsed_sidebar_keeps_chat_pane_full_width():
+    root = Path(__file__).resolve().parent.parent
+    chat_css = (root / "static" / "css" / "chat.css").read_text(encoding="utf-8")
+    app_js = (root / "static" / "js" / "app.js").read_text(encoding="utf-8")
+
+    assert "grid-template-columns: 0" not in chat_css
+
+    media_idx = chat_css.rfind("@media (max-width: 560px)")
+    collapsed_idx = chat_css.rfind(".workspace.sidebar-collapsed {")
+    assert media_idx != -1
+    assert collapsed_idx > media_idx
+    assert "grid-template-columns: minmax(0, 1fr);" in chat_css[collapsed_idx:]
+
+    assert app_js.count("markUnreadBtn.addEventListener") == 1
