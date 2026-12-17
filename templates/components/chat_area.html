@@ -1,10 +1,15 @@
 <main class="chat-pane">
-    <div id="chat-header" class="chat-header hidden">
-        <div class="chat-header-info">
-            <h3 id="chat-contact-name" class="chat-contact-name">Select a conversation</h3>
-            <div id="chat-contact-phone" class="chat-contact-phone"></div>
+    <div id="chat-header" class="chat-header">
+        <div class="chat-header-left">
+            <button id="sidebar-toggle-btn" type="button" class="btn btn-secondary btn-sm" title="Hide or show conversation list">
+                ◀ Hide list
+            </button>
+            <div class="chat-header-info">
+                <h3 id="chat-contact-name" class="chat-contact-name">Select a conversation</h3>
+                <div id="chat-contact-phone" class="chat-contact-phone"></div>
+            </div>
         </div>
-        <div class="chat-header-actions">
+        <div id="chat-header-actions" class="chat-header-actions hidden">
             {% if user and user.role == 'admin' %}
             <label class="toggle-label">
                 <input id="show-hidden-toggle" type="checkbox">

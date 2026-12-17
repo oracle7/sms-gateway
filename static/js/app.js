@@ -52,7 +52,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const threadsLoadMoreWrap = document.getElementById('threads-load-more-wrap');
     const threadsLoadMoreBtn = document.getElementById('threads-load-more-btn');
 
+    const workspaceEl = document.querySelector('.workspace');
+    const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
     const chatHeaderEl = document.getElementById('chat-header');
+    const chatHeaderActionsEl = document.getElementById('chat-header-actions');
     const chatContactNameEl = document.getElementById('chat-contact-name');
     const chatContactPhoneEl = document.getElementById('chat-contact-phone');
     const markUnreadBtn = document.getElementById('mark-unread-btn');
@@ -80,7 +83,61 @@ document.addEventListener('DOMContentLoaded', () => {
     let threadsLimit = 50;
     let threadsCache = [];
     let highlightPhoneOnce = null;
+    let latestUnreadThreadsCount = 0;
+    let isSidebarCollapsed = sessionStorage.getItem('clinic_sidebar_collapsed') === 'true';
     let hasMoreMessages = false;
+
+    function updateSidebarToggleUI() {
+        if (workspaceEl) {
+            workspaceEl.classList.toggle('sidebar-collapsed', isSidebarCollapsed);
+        }
+        if (sidebarToggleBtn) {
+            if (isSidebarCollapsed) {
+                sidebarToggleBtn.textContent = latestUnreadThreadsCount > 0
+                    ? `☰ Conversations (${latestUnreadThreadsCount})`
+                    : '☰ Conversations';
+            } else {
+                sidebarToggleBtn.textContent = '◀ Hide list';
+            }
+        }
+    }
+
+    function setSidebarCollapsed(collapsed) {
+        isSidebarCollapsed = Boolean(collapsed);
+        sessionStorage.setItem('clinic_sidebar_collapsed', String(isSidebarCollapsed));
+        updateSidebarToggleUI();
+    }
+
+    if (sidebarToggleBtn) {
+        sidebarToggleBtn.addEventListener('click', () => {
+            setSidebarCollapsed(!isSidebarCollapsed);
+        });
+    }
+    updateSidebarToggleUI();
+
+    function copyTextToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise((resolve, reject) => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                if (ok) resolve();
+                else reject(new Error('Copy command failed'));
+            } catch (err) {
+                document.body.removeChild(ta);
+                reject(err);
+            }
+        });
+    }
     let oldestBeforeTs = null;
     let oldestBeforeId = null;
     let shouldStickToBottom = true;
@@ -151,10 +208,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     oldestUnreadPhone: data.oldest_unread_phone || null,
                 });
             }
+            latestUnreadThreadsCount = data.unread_threads_count || 0;
             if (unreadTabCountEl) {
-                const uCount = data.unread_threads_count || 0;
-                unreadTabCountEl.textContent = uCount > 0 ? `(${uCount})` : '';
+                unreadTabCountEl.textContent = latestUnreadThreadsCount > 0 ? `(${latestUnreadThreadsCount})` : '';
             }
+            updateSidebarToggleUI();
             if (threadsLoadMoreWrap) {
                 threadsLoadMoreWrap.classList.toggle('hidden', !data.has_more);
             }
@@ -351,13 +409,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const actions = document.createElement('div');
         actions.className = 'msg-actions';
 
-        if (hasText && navigator.clipboard) {
+        if (hasText) {
             const copyBtn = document.createElement('button');
             copyBtn.type = 'button';
             copyBtn.className = 'msg-action-btn';
             copyBtn.textContent = 'Copy';
             copyBtn.addEventListener('click', () => {
-                navigator.clipboard.writeText(msg.body).then(() => {
+                copyTextToClipboard(msg.body).then(() => {
                     copyBtn.textContent = 'Copied!';
                     setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
                 }).catch(() => {});
@@ -401,7 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateChatHeader(threadMeta) {
         if (!chatHeaderEl || !threadMeta) return;
-        chatHeaderEl.classList.remove('hidden');
+        if (chatHeaderActionsEl) chatHeaderActionsEl.classList.remove('hidden');
         chatContactNameEl.textContent = threadMeta.contact_name || threadMeta.display_phone || threadMeta.contact_phone;
         chatContactPhoneEl.textContent = threadMeta.contact_name ? (threadMeta.display_phone || threadMeta.contact_phone) : '';
         activeThreadArchived = Boolean(threadMeta.archived_at);
@@ -414,7 +472,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 userClosedThread = true;
                 activePhone = null;
                 unreadInActiveThread = false;
-                if (chatHeaderEl) chatHeaderEl.classList.add('hidden');
+                if (chatHeaderActionsEl) chatHeaderActionsEl.classList.add('hidden');
+                if (chatContactNameEl) chatContactNameEl.textContent = 'Select a conversation';
+                if (chatContactPhoneEl) chatContactPhoneEl.textContent = '';
                 if (chatAreaEl) {
                     chatAreaEl.textContent = '';
                     const empty = document.createElement('div');
@@ -600,7 +660,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 userClosedThread = true;
                 activePhone = null;
                 unreadInActiveThread = false;
-                if (chatHeaderEl) chatHeaderEl.classList.add('hidden');
+                if (chatHeaderActionsEl) chatHeaderActionsEl.classList.add('hidden');
+                if (chatContactNameEl) chatContactNameEl.textContent = 'Select a conversation';
+                if (chatContactPhoneEl) chatContactPhoneEl.textContent = '';
                 if (chatAreaEl) {
                     chatAreaEl.textContent = '';
                     const empty = document.createElement('div');
@@ -782,10 +844,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 openModal.classList.add('hidden');
                 return;
             }
+            if (isSidebarCollapsed) {
+                setSidebarCollapsed(false);
+                return;
+            }
             userClosedThread = true;
             activePhone = null;
             unreadInActiveThread = false;
-            if (chatHeaderEl) chatHeaderEl.classList.add('hidden');
+            if (chatHeaderActionsEl) chatHeaderActionsEl.classList.add('hidden');
+            if (chatContactNameEl) chatContactNameEl.textContent = 'Select a conversation';
+            if (chatContactPhoneEl) chatContactPhoneEl.textContent = '';
             if (chatAreaEl) {
                 chatAreaEl.textContent = '';
                 const empty = document.createElement('div');
